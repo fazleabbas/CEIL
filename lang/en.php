@@ -1845,6 +1845,7 @@ return [
     'bom_approver_changes' => 'Changes Made by the Approver',
     'select_boq' => '-- Select BOQ --',
     'bom_boq_no_access' => 'You do not have access to the selected BOQ.',
+    'bom_boq_under_revision' => 'This BOQ is under revision. BOQ quantities and "Not in BOQ" use its last approved version until the revision is approved.',
     'bom_boq_balance_legend' => 'BOQ Balance = BOQ quantity minus the quantity on other BOMs raised against this BOQ (pending approval or approved).',
     'boq_qty' => 'BOQ Qty',
     'boq_balance' => 'BOQ Balance',

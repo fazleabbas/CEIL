@@ -2,8 +2,8 @@
 **Status: COMPLETED** - no schema change, no migration. Verified on a full
 copy of `cei` (`cei_bomtest`, dropped) with a temporary Admin session file.
 
-**Files (MODIFIED, 6):** `modules/transactions/bom.php`, `boq.php`,
-`bom_list.php`, `bom_view.php`, `lang/en.php`, `lang/sw.php`
+**Files (MODIFIED, 7):** `modules/transactions/bom.php`, `boq.php`,
+`bom_list.php`, `bom_view.php`, `api/boq-balances.php`, `lang/en.php`, `lang/sw.php`
 
 Reported on BOM000012 (210 lines, EVERY one with exactly ONE breakdown row).
 Audit showed Akbar opened the pending BOM, saved with no quantity change (an
@@ -23,6 +23,11 @@ and Save refused the line, so the quantity could never be changed.
   "Added in revision" instead of red "Not on BOM", and draft-only products with
   nothing issued are listed too. BOM Qty / Balance still use the snapshot.
   An approved BOM renders exactly as before.
+- **BOQ under revision note** (`bom_view.php`, `bom.php`, `api/boq-balances.php`
+  gains `under_revision`): while the linked BOQ holds an approved snapshot,
+  its balances are the LAST APPROVED ones, so lines the revision adds show
+  "Not in BOQ" (reported on BOM000012 / BOQ000002, product 4421 on both). A
+  warning under the BOQ link says so. Same test as getBoqProductBalances().
 
 ---
 ---

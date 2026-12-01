@@ -102,7 +102,7 @@ $boqInfo = null;
 $boqBalances = [];
 $boqOver = [];
 if (bomBoqLinkAvailable($conn) && !empty($bom['boq_id'])) {
-    $boqStmt = $conn->prepare("SELECT id, boq_number, title FROM boqs WHERE id = ?");
+    $boqStmt = $conn->prepare("SELECT * FROM boqs WHERE id = ?");
     $boqStmt->execute([(int)$bom['boq_id']]);
     $boqInfo = $boqStmt->fetch(PDO::FETCH_ASSOC) ?: null;
     if ($boqInfo) {
@@ -111,6 +111,11 @@ if (bomBoqLinkAvailable($conn) && !empty($bom['boq_id'])) {
     }
 }
 $boqLinked = $boqInfo !== null;
+// While the linked BOQ is being revised, its balances come from the last
+// APPROVED version (getBoqProductBalances), so a line the revision adds shows
+// "Not in BOQ". Say so, or it looks like a matching bug.
+$boqUnderRevision = $boqLinked && boqApprovalAvailable($conn)
+    && !empty(boqSnapshotQuantities($boqInfo['approved_snapshot'] ?? null));
 
 // BOM issue summary: approved BOM qty | issued from linked requisitions |
 // balance, per product. Shown for an approved BOM, or one under revision that
@@ -224,6 +229,9 @@ $statusBadge = function ($s) {
                             <span class="text-muted fw-normal">&mdash; <?php echo htmlspecialchars($boqInfo['title']); ?></span>
                             <?php endif; ?>
                         </div>
+                        <?php if ($boqUnderRevision): ?>
+                        <div class="alert alert-warning py-1 px-2 small mt-1 mb-0 no-print"><i class="bi bi-exclamation-triangle"></i> <?php _e('bom_boq_under_revision'); ?></div>
+                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
                 </div>

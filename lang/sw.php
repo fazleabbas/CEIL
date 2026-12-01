@@ -1845,6 +1845,7 @@ return [
     'bom_approver_changes' => 'Mabadiliko Yaliyofanywa na Mwidhinishaji',
     'select_boq' => '-- Chagua BOQ --',
     'bom_boq_no_access' => 'Huna ruhusa ya kufikia BOQ iliyochaguliwa.',
+    'bom_boq_under_revision' => 'BOQ hii iko kwenye marekebisho. Kiasi cha BOQ na "Hakipo kwenye BOQ" vinatumia toleo lake lililoidhinishwa mwisho hadi marekebisho yaidhinishwe.',
     'bom_boq_balance_legend' => 'Salio la BOQ = kiasi cha BOQ ukiondoa kiasi kilicho kwenye BOM nyingine za BOQ hii (zinazosubiri idhini au zilizoidhinishwa).',
     'boq_qty' => 'Kiasi cha BOQ',
     'boq_balance' => 'Salio la BOQ',

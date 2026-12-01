@@ -16,7 +16,10 @@
  *   exclude_bom_id - the BOM being edited, so it is never counted against itself
  *
  * Response:
- *   { success: true, boq_id: int, products: { <productId>: {...}, ... } }
+ *   { success: true, boq_id: int, under_revision: bool,
+ *     products: { <productId>: {...}, ... } }
+ *   under_revision = the BOQ holds an approved snapshot, i.e. a revision is
+ *   open and the figures are the LAST APPROVED ones, not the draft's.
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -78,9 +81,18 @@ try {
         ];
     }
 
+    // Same test getBoqProductBalances() uses to read the snapshot.
+    $underRevision = false;
+    if (boqApprovalAvailable($conn)) {
+        $snapStmt = $conn->prepare("SELECT approved_snapshot FROM boqs WHERE id = ?");
+        $snapStmt->execute([$boqId]);
+        $underRevision = !empty(boqSnapshotQuantities($snapStmt->fetchColumn()));
+    }
+
     echo json_encode([
         'success'  => true,
         'boq_id'   => $boqId,
+        'under_revision' => $underRevision,
         'products' => (object)$products,
     ]);
 

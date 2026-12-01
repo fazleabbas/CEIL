@@ -526,6 +526,9 @@ if ($hasBoqCol) {
                             <small id="boqLegend" class="text-muted d-block mt-1">
                                 <i class="bi bi-info-circle"></i> <?php _e('bom_boq_balance_legend'); ?>
                             </small>
+                            <div id="boqRevisionNote" class="alert alert-warning py-1 px-2 small mt-1 mb-0" style="display:none;">
+                                <i class="bi bi-exclamation-triangle"></i> <?php _e('bom_boq_under_revision'); ?>
+                            </div>
                         </div>
                         <?php endif; ?>
                     </div>
@@ -900,16 +903,27 @@ function recalcGrandTotal() {
     refreshBoq();
 }
 
+// The selected BOQ is under revision: its figures are the last approved ones.
+function setBoqRevisionNote(show) {
+    const el = document.getElementById('boqRevisionNote');
+    if (el) el.style.display = show ? '' : 'none';
+}
+
 function loadBoqBalances() {
     const sel = document.getElementById('boqId');
     if (!sel || !sel.value) {
         boqBalances = null;
+        setBoqRevisionNote(false);
         refreshBoq();
         return;
     }
     fetch(BOQ_API + '?boq_id=' + encodeURIComponent(sel.value) + '&exclude_bom_id=' + EDIT_BOM_ID, { credentials: 'same-origin' })
         .then(r => r.json())
-        .then(d => { boqBalances = (d && d.success) ? (d.products || {}) : {}; refreshBoq(); })
+        .then(d => {
+            boqBalances = (d && d.success) ? (d.products || {}) : {};
+            setBoqRevisionNote(!!(d && d.success && d.under_revision));
+            refreshBoq();
+        })
         .catch(() => { boqBalances = {}; refreshBoq(); });
 }
 
