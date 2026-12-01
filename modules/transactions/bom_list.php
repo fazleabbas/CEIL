@@ -29,11 +29,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 require_once '../../includes/header.php';
 
-// Filters
+// Filters are remembered for the session. Back from a BOM and the menu link
+// open plain bom_list.php, which used to drop the typed dates and fall back to
+// "1st of this month - today", hiding every older BOM. A filter submit saves
+// them; Reset (?reset=1) forgets them.
+$bomListFilterKeys = ['location', 'cost_centre', 'status', 'date_from', 'date_to'];
+if (isset($_GET['reset'])) {
+    unset($_SESSION['bom_list_filters']);
+    $_GET = [];
+} elseif (array_intersect_key($_GET, array_flip($bomListFilterKeys))) {
+    $_SESSION['bom_list_filters'] = array_intersect_key($_GET, array_flip($bomListFilterKeys));
+} elseif (!empty($_SESSION['bom_list_filters']) && is_array($_SESSION['bom_list_filters'])) {
+    $_GET = $_SESSION['bom_list_filters'] + $_GET;
+}
 $locationFilter = $_GET['location'] ?? '';
 $costCentreFilter = $_GET['cost_centre'] ?? '';
 $dateFrom = $_GET['date_from'] ?? date('Y-m-01');
 $dateTo = $_GET['date_to'] ?? date('Y-m-d');
+// A blank or malformed date (now remembered) would empty the list for the
+// whole session: fall back to the default instead.
+if (!is_string($dateFrom) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) $dateFrom = date('Y-m-01');
+if (!is_string($dateTo) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) $dateTo = date('Y-m-d');
 $hasApproval = bomApprovalAvailable($conn);
 $statusFilter = $hasApproval ? ($_GET['status'] ?? '') : '';
 if (!in_array($statusFilter, ['', 'draft', 'pending_approval', 'approved', 'rejected'], true)) {
@@ -154,7 +170,7 @@ $issueProgress = getBomIssueProgress($boms, $conn);
                     </div>
                     <div class="col-md-2 d-flex align-items-end gap-2">
                         <button type="submit" class="btn btn-sm btn-primary"><?php _e('filter'); ?></button>
-                        <a href="bom_list.php" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
+                        <a href="bom_list.php?reset=1" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
                     </div>
                 </form>
 

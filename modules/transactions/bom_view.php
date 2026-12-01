@@ -117,6 +117,30 @@ $boqLinked = $boqInfo !== null;
 // still holds its approved snapshot (then the approved figures are shown).
 $issueSummary = bomShowsIssueSummary($bom) ? getBomIssueSummary($id, $conn) : null;
 $issueFromSnapshot = $issueSummary !== null && $status !== null && $status !== 'approved';
+// During a revision the summary keeps the APPROVED figures, so an edit to the
+// draft looked as if it had not saved (BOM000012: cables added in the revision
+// showed red "Not on BOM"). Show the draft's own quantity beside them, and list
+// products the draft adds even when nothing has been issued yet.
+if ($issueFromSnapshot) {
+    $draftTotals = bomProductTotals($conn, $id);
+    foreach ($issueSummary as $ipid => &$is) {
+        $is['draft_qty'] = isset($draftTotals[$ipid]) ? $draftTotals[$ipid]['qty'] : 0.0;
+        $is['in_draft'] = isset($draftTotals[$ipid]);
+    }
+    unset($is);
+    $draftOnly = array_diff_key($draftTotals, $issueSummary);
+    if (!empty($draftOnly)) {
+        $units = [];
+        $in = implode(',', array_map('intval', array_keys($draftOnly)));
+        foreach ($conn->query("SELECT id, unit FROM products WHERE id IN ($in)")->fetchAll(PDO::FETCH_ASSOC) as $p) {
+            $units[(int)$p['id']] = $p['unit'];
+        }
+        foreach ($draftOnly as $ipid => $d) {
+            $issueSummary[$ipid] = ['name' => $d['name'], 'unit' => $units[$ipid] ?? '', 'bom_qty' => 0.0, 'issued' => 0.0,
+                'balance' => 0.0, 'on_bom' => false, 'rvs' => [], 'draft_qty' => $d['qty'], 'in_draft' => true];
+        }
+    }
+}
 $canViewRv = hasPermission('requisition_vouchers', 'view');
 
 // Changes approvers made while the BOM was pending approval.
@@ -346,6 +370,9 @@ $statusBadge = function ($s) {
                                 <th><?php _e('product'); ?></th>
                                 <th style="width:8%;"><?php _e('unit'); ?></th>
                                 <th style="width:13%;" class="text-end"><?php _e('bom_qty'); ?></th>
+                                <?php if ($issueFromSnapshot): ?>
+                                <th style="width:13%;" class="text-end"><?php _e('bom_draft_qty'); ?></th>
+                                <?php endif; ?>
                                 <th style="width:13%;" class="text-end"><?php _e('bom_issued_qty'); ?></th>
                                 <th style="width:13%;" class="text-end"><?php _e('balance'); ?></th>
                             </tr>
@@ -355,12 +382,17 @@ $statusBadge = function ($s) {
                                 $isr++;
                                 $isOver = !$is['on_bom'] || $is['issued'] > $is['bom_qty'] + 0.0005;
                                 $isDone = $is['on_bom'] && !$isOver && $is['issued'] >= $is['bom_qty'] - 0.0005;
+                                // Not on the approved BOM, but the open revision adds it.
+                                $isAdded = !$is['on_bom'] && !empty($is['in_draft']);
+                                $draftChanged = $issueFromSnapshot && abs(($is['draft_qty'] ?? 0) - $is['bom_qty']) > 0.0005;
                             ?>
-                            <tr class="<?php echo $isOver ? 'table-danger' : ($isDone ? 'table-success' : ''); ?>">
+                            <tr class="<?php echo $isAdded ? 'table-warning' : ($isOver ? 'table-danger' : ($isDone ? 'table-success' : '')); ?>">
                                 <td><?php echo $isr; ?></td>
                                 <td>
                                     <?php echo htmlspecialchars($is['name'] !== '' ? $is['name'] : ('#' . $ipid)); ?>
-                                    <?php if (!$is['on_bom']): ?>
+                                    <?php if ($isAdded): ?>
+                                    <span class="badge bg-warning text-dark ms-1"><?php _e('bom_added_in_revision'); ?></span>
+                                    <?php elseif (!$is['on_bom']): ?>
                                     <span class="badge bg-danger ms-1"><?php _e('bom_not_on_bom'); ?></span>
                                     <?php endif; ?>
                                     <?php if (!empty($is['rvs'])): ?>
@@ -371,6 +403,9 @@ $statusBadge = function ($s) {
                                 </td>
                                 <td><?php echo htmlspecialchars($is['unit']); ?></td>
                                 <td class="text-end"><?php echo $is['on_bom'] ? formatNumber($is['bom_qty'], 3) : '-'; ?></td>
+                                <?php if ($issueFromSnapshot): ?>
+                                <td class="text-end<?php echo $draftChanged ? ' fw-bold text-primary' : ''; ?>"><?php echo !empty($is['in_draft']) ? formatNumber($is['draft_qty'], 3) : '-'; ?></td>
+                                <?php endif; ?>
                                 <td class="text-end"><?php echo formatNumber($is['issued'], 3); ?></td>
                                 <td class="text-end fw-bold<?php echo $isOver ? ' text-danger' : ''; ?>">
                                     <?php echo formatNumber($is['balance'], 3); ?>
@@ -380,7 +415,7 @@ $statusBadge = function ($s) {
                             <?php if (!empty($is['rvs'])): ?>
                             <tr class="collapse no-print" id="bomIssueRv<?php echo (int)$ipid; ?>">
                                 <td></td>
-                                <td colspan="5" class="bg-light">
+                                <td colspan="<?php echo $issueFromSnapshot ? 6 : 5; ?>" class="bg-light">
                                     <?php foreach ($is['rvs'] as $rvRow): ?>
                                     <span class="me-3 small">
                                         <?php if ($canViewRv): ?>

@@ -1,3 +1,32 @@
+# FIX: BOM approver could not change quantities + list lost its dates [x]
+**Status: COMPLETED** - no schema change, no migration. Verified on a full
+copy of `cei` (`cei_bomtest`, dropped) with a temporary Admin session file.
+
+**Files (MODIFIED, 6):** `modules/transactions/bom.php`, `boq.php`,
+`bom_list.php`, `bom_view.php`, `lang/en.php`, `lang/sw.php`
+
+Reported on BOM000012 (210 lines, EVERY one with exactly ONE breakdown row).
+Audit showed Akbar opened the pending BOM, saved with no quantity change (an
+`update` and no `edit_by_approver`), and approved; earlier he approved and
+revised within 3 minutes. Changing only Total Qty left the breakdown behind
+and Save refused the line, so the quantity could never be changed.
+
+- **BOM + BOQ form:** a line with ONE breakdown row keeps Total Qty and that
+  row equal, both ways (`syncSingleBreakdown()`). 2+ rows: split by hand, as
+  before. Save refusal now names the product and both figures. Server check
+  unchanged.
+- **BOM list:** filters kept in `$_SESSION['bom_list_filters']`, so Back and
+  the menu return to the same list (it reset to 1st-of-month -> today, hiding
+  older BOMs). Reset = `?reset=1`. A blank/bad date falls back to the default.
+- **BOM view, open revision only:** summary gains Draft Qty beside the approved
+  BOM Qty (bold blue when different). A product only in the draft shows yellow
+  "Added in revision" instead of red "Not on BOM", and draft-only products with
+  nothing issued are listed too. BOM Qty / Balance still use the snapshot.
+  An approved BOM renders exactly as before.
+
+---
+---
+
 # FIX: Opening Stocks screen hid stock saved under another date [x]
 **Status: COMPLETED** - no schema change, no migration. Verified on a full
 copy of `cei` (`cei_ostest`, dropped) with a temporary Admin session file.

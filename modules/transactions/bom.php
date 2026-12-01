@@ -622,6 +622,7 @@ const T = {
     product: '<?php echo addslashes(__('product')); ?>',
     remove: '<?php echo addslashes(__('remove')); ?>',
     must_sum: '<?php echo addslashes(__('bom_breakdown_must_sum_js')); ?>',
+    must_sum_line: '<?php echo addslashes(__('bom_breakdown_must_sum')); ?>',
     label_ph: '<?php echo addslashes(__('bom_breakdown_label_placeholder')); ?>',
     boq_qty: '<?php echo addslashes(__('boq_qty')); ?>',
     on_other_boms: '<?php echo addslashes(__('bom_on_other_boms')); ?>',
@@ -1001,9 +1002,35 @@ document.getElementById('bomItems').addEventListener('input', function (e) {
     if (e.target.classList.contains('breakdown-qty') ||
         e.target.classList.contains('total-qty') ||
         e.target.classList.contains('rate-input')) {
-        recalcBlock(e.target.closest('.bom-item'));
+        const block = e.target.closest('.bom-item');
+        syncSingleBreakdown(block, e.target);
+        recalcBlock(block);
     }
 });
+
+// A line with ONE breakdown row: that row IS the total, so typing in either box
+// copies the figure to the other. Otherwise changing only the Total left the
+// breakdown behind and Save refused the line (BOM000012: all 210 lines had a
+// single breakdown, so the approver could not change any quantity). With 2+
+// rows the user splits the total by hand, as before.
+function syncSingleBreakdown(block, changed) {
+    const rows = block.querySelectorAll('.breakdown-qty');
+    if (rows.length !== 1) return;
+    if (changed.classList.contains('total-qty')) {
+        rows[0].value = changed.value;
+    } else if (changed === rows[0]) {
+        block.querySelector('.total-qty').value = changed.value;
+    }
+}
+
+// "Product: Breakdown total (x) must equal the line total quantity (y)."
+function breakdownErrorText(block, sum, total, hasBreakdown) {
+    const name = $(block).find('.product-select option:selected').text().trim();
+    const msg = hasBreakdown
+        ? T.must_sum_line.replace('%s', fmt3(sum)).replace('%s', fmt3(total))
+        : T.must_sum;
+    return name ? name + ': ' + msg : msg;
+}
 
 // A line nobody has touched: no product, and every box empty.
 function isBlankItem(block) {
@@ -1060,7 +1087,7 @@ document.getElementById('bomForm').addEventListener('submit', function (e) {
     }, 0);
 
     const blocks = document.querySelectorAll('.bom-item');
-    let firstError = null;
+    let firstError = null, firstErrorText = '';
 
     blocks.forEach(block => {
         const product = $(block).find('.product-select').val();
@@ -1075,14 +1102,17 @@ document.getElementById('bomForm').addEventListener('submit', function (e) {
         });
 
         if (!hasBreakdown || Math.abs(sum - total) >= 0.0005) {
-            if (!firstError) firstError = block;
+            if (!firstError) {
+                firstError = block;
+                firstErrorText = breakdownErrorText(block, sum, total, hasBreakdown);
+            }
         }
     });
 
     if (firstError) {
         e.preventDefault();
         firstError.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        alert(T.must_sum);
+        alert(firstErrorText);
         return false;
     }
 
