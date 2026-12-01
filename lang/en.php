@@ -369,6 +369,10 @@ return [
     'please_select_date' => 'Please select a date',
     'please_enter_quantity_rate' => 'Please enter quantity and rate for at least one product',
     'please_enter_both_qty_rate' => 'Please enter both quantity and rate for all products',
+    'opening_stock_already_issued' => '%s: %s has already been issued from this opening stock, so it cannot be changed or removed.',
+    'opening_stock_nothing_saved' => 'Nothing was saved. Correct the rows above and save again.',
+    'opening_stock_saved_on' => 'Saved on %s',
+    'opening_stock_locked_issued' => 'Locked: %s already issued',
     
     // Users Management
     'users_management' => 'Users Management',

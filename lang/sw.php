@@ -369,6 +369,10 @@ return [
     'please_select_date' => 'Tafadhali chagua tarehe',
     'please_enter_quantity_rate' => 'Tafadhali weka idadi na bei kwa angalau bidhaa moja',
     'please_enter_both_qty_rate' => 'Tafadhali weka idadi na bei kwa bidhaa zote',
+    'opening_stock_already_issued' => '%s: %s tayari imetolewa kutoka hisa hii ya mwanzo, kwa hiyo haiwezi kubadilishwa au kufutwa.',
+    'opening_stock_nothing_saved' => 'Hakuna kilichohifadhiwa. Rekebisha mistari hapo juu na uhifadhi tena.',
+    'opening_stock_saved_on' => 'Imehifadhiwa tarehe %s',
+    'opening_stock_locked_issued' => 'Imefungwa: %s tayari imetolewa',
     
     // Users Management
     'users_management' => 'Usimamizi wa Watumiaji',

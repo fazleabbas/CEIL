@@ -1,3 +1,38 @@
+# FIX: Opening Stocks screen hid stock saved under another date [x]
+**Status: COMPLETED** - no schema change, no migration. Verified on a full
+copy of `cei` (`cei_ostest`, dropped) with a temporary Admin session file.
+
+**Files (MODIFIED, 3):** `modules/masters/opening_stocks.php`, `lang/en.php`,
+`lang/sw.php` (`opening_stock_*` keys)
+
+Reported: Cross arm 2700mm at Store 1 showed 0, though 111 @ 215,718 was saved
+under 15/12/2025 (the page was loaded with 27/10/2025). Opening stock on this
+tenant sits under 5 different dates.
+
+## Decisions (user-confirmed)
+- Shown whatever date is typed (one row per product+location, so the date join
+  was wrong). A differing saved date is shown under the product name.
+- The old screen was DESTRUCTIVE: save ignores the date, so Save on a wrongly
+  dated load posted blank rows = qty 0 = opening stock + batch DELETED.
+- An UNCHANGED row (same qty + rate) is skipped entirely, saved date included.
+  Before, every Save All reset each opening batch's `quantity_remaining` to the
+  full quantity, adding back stock already issued (191 such batches locally).
+- A row whose opening batch is partly issued (`quantity_in > quantity_remaining`)
+  cannot be changed or cleared: inputs readonly, "Locked: x already issued",
+  and the save refuses by product name. Clear All skips readonly boxes.
+- Any error = whole save rolled back, errors listed inline (setAlert is dead).
+  Success shows via `&saved=N` on the redirect.
+
+## Worth knowing (NOT fixed)
+- PHP `max_input_vars` is 1000 locally: a whole-location Save All (~3,900 rows
+  x 3 fields) only reaches PHP for the first ~330 rows; the rest are silently
+  ignored. Use the product filter, or raise the limit on the server.
+- Moving ONLY the date of an opening stock is no longer possible from Save All
+  (an unchanged row keeps its date). Change qty/rate, or delete and re-enter.
+
+---
+---
+
 # FEATURE: Merge duplicate products [x]
 **Status: COMPLETED** - no schema change, no migration. Verified on a full
 copy of the local DB (`cei_mt`, dropped afterwards); `cei` itself untouched.

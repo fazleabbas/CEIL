@@ -18,6 +18,8 @@ if (!hasPermission('opening_stocks', 'view')) {
 $allCurrencies = $conn->query("SELECT * FROM currencies WHERE is_active = 1 ORDER BY is_default DESC, code ASC")->fetchAll();
 $defaultCurrency = getDefaultCurrency();
 
+$errors = [];
+
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && hasPermission('opening_stocks', 'create')) {
     checkCSRF();
@@ -47,11 +49,49 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && hasPermission('opening_stocks', 'cre
         try {
             $conn->beginTransaction();
              
+            // Existing opening stock + how much of its opening batch has already
+            // gone out (consumed / transferred / sold), for the rows below.
+            $existingOsStmt = $conn->prepare("
+                SELECT os.id, os.quantity, os.rate_per_unit, p.name AS product_name,
+                       (SELECT COALESCE(SUM(sb.quantity_in - sb.quantity_remaining), 0)
+                          FROM stock_batches sb
+                         WHERE sb.location_id = os.location_id AND sb.product_id = os.product_id
+                           AND sb.transaction_type = 'opening') AS issued_qty
+                FROM opening_stocks os
+                JOIN products p ON p.id = os.product_id
+                WHERE os.location_id = ? AND os.product_id = ?
+                FOR UPDATE
+            ");
+
             foreach ($products as $index => $productId) {
                 $productId = (int)$productId;
                 $quantity = floatval($quantities[$index] ?? 0);
                 $rate = floatval($rates[$index] ?? 0);
-                
+
+                $existingOsStmt->execute([$locationId, $productId]);
+                $existingOs = $existingOsStmt->fetch();
+
+                if ($existingOs) {
+                    // Unchanged row (Save All posts every row): leave it completely
+                    // alone, saved date included. Rewriting it would reset the
+                    // batch's remaining quantity to the full amount.
+                    $sameQty  = abs($quantity - (float)$existingOs['quantity']) < 0.0005;
+                    $sameRate = abs($rate - (float)$existingOs['rate_per_unit']) < 0.005;
+                    if ($sameQty && $sameRate) {
+                        continue;
+                    }
+                    // Changed or cleared, but part of it has already been issued:
+                    // refuse, since the batch can no longer be rewritten or removed.
+                    if ((float)$existingOs['issued_qty'] > 0.0005) {
+                        $errors[] = sprintf(
+                            __('opening_stock_already_issued'),
+                            $existingOs['product_name'],
+                            formatNumber((float)$existingOs['issued_qty'], 3)
+                        );
+                        continue;
+                    }
+                }
+
                 // Quantity 0/empty → delete any existing opening stock (rate alone doesn't represent stock)
                 if ($quantity <= 0) {
                     $delOs = $conn->prepare("DELETE FROM opening_stocks WHERE location_id = ? AND product_id = ?");
@@ -66,9 +106,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && hasPermission('opening_stocks', 'cre
 
                 // Quantity > 0 still requires a rate
                 if ($rate <= 0) {
-                    $conn->rollBack();
-                    $errors[] = __('please_enter_both_qty_rate');
-                    break;
+                    if (!in_array(__('please_enter_both_qty_rate'), $errors, true)) {
+                        $errors[] = __('please_enter_both_qty_rate');
+                    }
+                    continue;
                 }
                 
                 // One opening stock per (location, product) — check ignores date.
@@ -133,25 +174,25 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && hasPermission('opening_stocks', 'cre
 
                 setAlert(sprintf(__('opening_stocks_saved'), $successCount), 'success');
                 $filteredProductId = !empty($_POST['filter_product_id']) ? (int)$_POST['filter_product_id'] : 0;
-                $redirectUrl = 'modules/masters/opening_stocks.php?location=' . $locationId . '&date=' . $stockDate;
+                $redirectUrl = 'modules/masters/opening_stocks.php?location=' . $locationId . '&date=' . $stockDate
+                    . '&saved=' . $successCount;
                 if ($filteredProductId > 0) {
                     $redirectUrl .= '&product=' . $filteredProductId;
                 }
                 redirect($redirectUrl);
+            } else {
+                // Nothing from this save is kept.
+                $conn->rollBack();
             }
-            
+
         } catch (PDOException $e) {
-            $conn->rollBack();
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
             $errors[] = 'Database error: ' . $e->getMessage();
         }
     }
-    
-    // Display errors
-    if (!empty($errors)) {
-        foreach ($errors as $error) {
-            setAlert($error, 'danger');
-        }
-    }
+    // $errors is rendered inline below (setAlert() is never displayed app-wide).
 }
 
 require_once '../../includes/header.php';
@@ -188,14 +229,22 @@ if ($selectedLocation) {
             p.unit,
             pc.name as category_name,
             COALESCE(os.quantity, 0) as existing_quantity,
-            COALESCE(os.rate_per_unit, 0) as existing_rate
+            COALESCE(os.rate_per_unit, 0) as existing_rate,
+            os.stock_date as existing_date,
+            (SELECT COALESCE(SUM(sb.quantity_in - sb.quantity_remaining), 0)
+               FROM stock_batches sb
+              WHERE sb.location_id = os.location_id AND sb.product_id = os.product_id
+                AND sb.transaction_type = 'opening') as issued_qty
         FROM products p
         LEFT JOIN product_categories pc ON p.category_id = pc.id
+        -- One opening stock per product per location, whatever its date:
+        -- show it on any date typed (matching the date hid it, and a save
+        -- of the blank row then deleted it).
         LEFT JOIN opening_stocks os
-            ON os.location_id = ? AND os.product_id = p.id AND os.stock_date = ?
+            ON os.location_id = ? AND os.product_id = p.id
         WHERE p.is_active = 1
     ";
-    $params = [$selectedLocation, $selectedDate];
+    $params = [$selectedLocation];
     if ($selectedProduct > 0) {
         $sql .= " AND p.id = ?";
         $params[] = $selectedProduct;
@@ -219,6 +268,19 @@ if ($selectedLocation) {
         <?php endif; ?>
     </div>
 </div>
+
+<?php if (!empty($errors)): ?>
+<div class="alert alert-danger">
+    <?php foreach ($errors as $error): ?>
+    <div><i class="bi bi-exclamation-triangle"></i> <?php echo htmlspecialchars($error); ?></div>
+    <?php endforeach; ?>
+    <div class="mt-1"><small><?php _e('opening_stock_nothing_saved'); ?></small></div>
+</div>
+<?php elseif (isset($_GET['saved'])): ?>
+<div class="alert alert-success">
+    <i class="bi bi-check-circle"></i> <?php echo htmlspecialchars(sprintf(__('opening_stocks_saved'), (int)$_GET['saved'])); ?>
+</div>
+<?php endif; ?>
 
 <!-- Location & Date Selection -->
 <div class="card mb-3">
@@ -358,6 +420,12 @@ if ($selectedLocation) {
                             <td>
                                 <strong><?php echo htmlspecialchars($product['name']); ?></strong>
                                 <input type="hidden" name="products[]" value="<?php echo $product['id']; ?>">
+<?php if (!empty($product['existing_date']) && $product['existing_date'] !== $selectedDate): ?>
+                                <br><small class="text-warning-emphasis"><i class="bi bi-calendar-event"></i> <?php echo htmlspecialchars(sprintf(__('opening_stock_saved_on'), formatDate($product['existing_date']))); ?></small>
+<?php endif; ?>
+<?php if ((float)$product['issued_qty'] > 0.0005): ?>
+                                <br><small class="text-danger"><i class="bi bi-lock"></i> <?php echo htmlspecialchars(sprintf(__('opening_stock_locked_issued'), formatNumber((float)$product['issued_qty'], 3))); ?></small>
+<?php endif; ?>
                             </td>
                             <td><?php echo htmlspecialchars($product['category_name']); ?></td>
                             <td><?php echo htmlspecialchars($product['unit']); ?></td>
@@ -369,6 +437,7 @@ if ($selectedLocation) {
                                     class="form-control form-control-sm quantity-input" 
                                     name="quantities[]"
                                     value="<?php echo $product['existing_quantity'] > 0 ? $product['existing_quantity'] : ''; ?>"
+                                    <?php echo (float)$product['issued_qty'] > 0.0005 ? 'readonly' : ''; ?>
                                     data-row="<?php echo $index; ?>"
                                     placeholder="0"
                                 >
@@ -381,6 +450,7 @@ if ($selectedLocation) {
                                     class="form-control form-control-sm rate-input" 
                                     name="rates[]"
                                     value="<?php echo $product['existing_rate'] > 0 ? $product['existing_rate'] : ''; ?>"
+                                    <?php echo (float)$product['issued_qty'] > 0.0005 ? 'readonly' : ''; ?>
                                     data-row="<?php echo $index; ?>"
                                     placeholder="0.00"
                                 >
@@ -449,11 +519,12 @@ function calculateGrandTotal() {
 
 function clearAll() {
     if (confirm(LANG.confirm_clear_all)) {
-        document.querySelectorAll('.quantity-input, .rate-input').forEach(input => {
+        // Rows already issued from are read-only and keep their values.
+        document.querySelectorAll('.quantity-input:not([readonly]), .rate-input:not([readonly])').forEach(input => {
             input.value = '';
         });
-        document.querySelectorAll('.total-value').forEach(el => {
-            el.textContent = '0.00';
+        document.querySelectorAll('.quantity-input').forEach(input => {
+            input.dispatchEvent(new Event('input', { bubbles: true }));
         });
         calculateGrandTotal();
     }
