@@ -173,13 +173,13 @@ require_once '../../includes/header.php';
                 <!-- Costing Summary -->
                 <h6 class="mb-3"><i class="bi bi-calculator"></i> Import Costing Summary</h6>
                 <div class="row mb-3">
-                    <div class="col-md-6">
+                    <div class="col-md-6" id="viewCostingSummaryCol">
                         <table class="table table-sm table-bordered">
                             <tbody id="viewCostingSummary">
                             </tbody>
                         </table>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-6" id="viewCostingFactorCol">
                         <div class="card bg-light">
                             <div class="card-body text-center">
                                 <h6 class="text-muted mb-1">Costing Factor</h6>
@@ -204,7 +204,8 @@ require_once '../../includes/header.php';
                                 <th class="text-end">Qty</th>
                                 <th class="text-end">FOB Rate</th>
                                 <th class="text-end">FOB Amount</th>
-                                <th class="text-end">Landed Cost</th>
+                                <th class="text-end" id="viewLandedTh">Landed Cost</th>
+                                <th class="text-end landed-base-col" id="viewLandedBaseTh" style="display:none;">Landed Cost</th>
                                 <th class="text-end">Selling Price</th>
                                 <th class="text-end">Profit/Unit</th>
                             </tr>
@@ -216,17 +217,18 @@ require_once '../../includes/header.php';
                                 <td colspan="5" class="text-end">Totals:</td>
                                 <td class="text-end" id="viewTotalFob"></td>
                                 <td class="text-end" id="viewTotalLanded"></td>
+                                <td class="text-end landed-base-col" id="viewTotalLandedBase" style="display:none;"></td>
                                 <td colspan="2"></td>
                             </tr>
                             <tr id="viewVatRow" style="display:none;">
                                 <td colspan="5" class="text-end">VAT Amount:</td>
                                 <td class="text-end" id="viewVatAmount"></td>
-                                <td colspan="3"></td>
+                                <td colspan="3" class="view-tail-span"></td>
                             </tr>
                             <tr class="table-active fw-bold" id="viewPayableRow" style="display:none;">
                                 <td colspan="5" class="text-end">Payable to Supplier (FOB + VAT):</td>
                                 <td class="text-end" id="viewPayableAmount"></td>
-                                <td colspan="3"></td>
+                                <td colspan="3" class="view-tail-span"></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -288,6 +290,9 @@ let filteredImports = [];
 let viewModal;
 let selectedCurrencySymbol = '<?php echo addslashes(isset($defaultCurrencySymbol) ? $defaultCurrencySymbol : 'TZS'); ?>';
 let currentViewImportId = null;
+// Base (default) currency code. An import in any other currency shows its
+// landed cost in BOTH currencies on the view modal.
+const BASE_CURRENCY_CODE = <?php echo json_encode(($dc = getDefaultCurrency()) ? (string)$dc['code'] : ''); ?>;
 
 // Initialize
 document.addEventListener('DOMContentLoaded', async function() {
@@ -510,6 +515,14 @@ function viewImport(id) {
     // (the same reason the entry form uses resolveCurrencyLabel()).
     const cur = imp.currency_code || imp.currency_symbol || selectedCurrencySymbol;
     const fc = (a) => fmtCurrency(a, cur);
+    // Foreign-currency import: landed cost is shown in the header currency AND
+    // in base currency, converted at the import's own rate (the rate the stock
+    // batches were valued at).
+    const hdrFx = parseFloat(imp.exchange_rate_to_base || 0);
+    const dual = !!BASE_CURRENCY_CODE && !!imp.currency_code
+        && String(imp.currency_code).toUpperCase() !== String(BASE_CURRENCY_CODE).toUpperCase()
+        && hdrFx > 0;
+    const fb = (a) => fmtCurrency(a, BASE_CURRENCY_CODE);
 
     // Legacy banner: show when imp.has_gl is 0/false (no posted GL transaction).
     // Toggle d-none rather than style.display — the banner uses d-flex, whose
@@ -593,21 +606,36 @@ function viewImport(id) {
             }
         });
     }
-    costingSummary.innerHTML = summaryHtml;
+    costingSummary.innerHTML = dual ? buildDualCostingSummary(imp, cur, hdrFx) : summaryHtml;
+    const sumCol = document.getElementById('viewCostingSummaryCol');
+    const facCol = document.getElementById('viewCostingFactorCol');
+    sumCol.classList.toggle('col-md-6', !dual); sumCol.classList.toggle('col-md-8', dual);
+    facCol.classList.toggle('col-md-6', !dual); facCol.classList.toggle('col-md-4', dual);
 
     // Costing factor
     document.getElementById('viewCostingFactor').textContent = parseFloat(imp.costing_factor).toFixed(4);
 
     // Items
+    // Base-currency landed column: shown only for a foreign-currency import.
+    document.querySelectorAll('#viewModal .landed-base-col').forEach(el => { el.style.display = dual ? '' : 'none'; });
+    document.querySelectorAll('#viewModal .view-tail-span').forEach(el => { el.colSpan = dual ? 4 : 3; });
+    document.getElementById('viewLandedTh').textContent = dual ? `Landed Cost (${cur})` : 'Landed Cost';
+    document.getElementById('viewLandedBaseTh').textContent = `Landed Cost (${BASE_CURRENCY_CODE})`;
+    const factor = parseFloat(imp.costing_factor || 1);
+
     const itemsBody = document.getElementById('viewItemsBody');
     if (imp.details && imp.details.length > 0) {
-        let totalFob = 0, totalLanded = 0;
+        let totalFob = 0, totalLanded = 0, totalLandedBase = 0;
         itemsBody.innerHTML = imp.details.map((item, index) => {
             const fobAmount = parseFloat(item.quantity) * parseFloat(item.fob_rate_per_unit);
             const landedAmount = parseFloat(item.quantity) * parseFloat(item.landed_rate_per_unit);
             const profit = item.selling_price ? parseFloat(item.selling_price) - parseFloat(item.landed_rate_per_unit) : null;
+            // Same formula the save uses for stock_batches.rate_per_unit, so
+            // this figure equals the stock value per unit.
+            const landedRateBase = landedBaseRate(item.fob_rate_per_unit, factor, hdrFx);
             totalFob += fobAmount;
             totalLanded += landedAmount;
+            totalLandedBase += parseFloat(item.quantity) * landedRateBase;
 
             return `
                 <tr>
@@ -618,6 +646,7 @@ function viewImport(id) {
                     <td class="text-end">${fc(item.fob_rate_per_unit)}</td>
                     <td class="text-end">${fc(fobAmount)}</td>
                     <td class="text-end fw-bold text-success">${fc(item.landed_rate_per_unit)}</td>
+                    ${dual ? `<td class="text-end fw-bold text-success">${fb(landedRateBase)}</td>` : ''}
                     <td class="text-end">${item.selling_price ? fc(item.selling_price) : '-'}</td>
                     <td class="text-end ${profit !== null ? (profit >= 0 ? 'text-success' : 'text-danger') : ''}">
                         ${profit !== null ? fc(profit) : '-'}
@@ -628,8 +657,10 @@ function viewImport(id) {
 
         document.getElementById('viewTotalFob').textContent = fc(totalFob);
         document.getElementById('viewTotalLanded').textContent = fc(totalLanded);
+        document.getElementById('viewTotalLandedBase').textContent = dual ? fb(totalLandedBase) : '';
     } else {
-        itemsBody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No items</td></tr>';
+        itemsBody.innerHTML = `<tr><td colspan="${dual ? 10 : 9}" class="text-center text-muted">No items</td></tr>`;
+        document.getElementById('viewTotalLandedBase').textContent = '';
     }
 
     // VAT + Payable rows: shown only when VAT > 0
@@ -654,6 +685,85 @@ function viewImport(id) {
     loadGlEffectsFor(id);
 
     viewModal.show();
+}
+
+// ==================== DUAL-CURRENCY COSTING (view modal) ====================
+
+// Base-currency landed rate per unit. MUST match api/purchase-imports-sync.php
+// ($landedRateBase = round(fob * costingFactor * fxHeader, 2)), so the figure
+// shown equals the rate the stock batch was valued at.
+function landedBaseRate(fobRate, factor, hdrFx) {
+    return Math.round(parseFloat(fobRate || 0) * factor * hdrFx * 100) / 100;
+}
+
+// Costing summary for a foreign-currency import: every row in the header
+// currency AND base currency. Conversions mirror the save:
+//   header-currency amounts (FOB, Bucket A, totals): base = amount * headerFX
+//   cost lines (Bucket B / C): base = amount * lineFX, header = base / headerFX
+//   (a legacy line with no FX recorded is in header currency, as on save).
+function buildDualCostingSummary(imp, cur, hdrFx) {
+    const base = BASE_CURRENCY_CODE;
+    const fc = (a) => fmtCurrency(a, cur);
+    const fb = (a) => fmtCurrency(a, base);
+    const row = (label, hdrAmt, baseAmt, cls = '', extra = '') =>
+        `<tr class="${cls}"><td class="${label.cls || ''}">${label.html}</td>` +
+        `<td class="text-end">${fc(hdrAmt)}</td><td class="text-end">${fb(baseAmt)}${extra}</td></tr>`;
+    const section = (text) => `<tr class="table-light"><td colspan="3"><em>${text}</em></td></tr>`;
+
+    // A cost line in its own currency -> [header amount, base amount, note]
+    // Base column total = sum of its own rows, so it adds up exactly and
+    // equals the stock value (qty x base landed rate) to the shilling. The
+    // stored header-currency total x rate can be several shillings off,
+    // because that total is rounded to 2 decimals in the header currency.
+    let baseTotal = 0;
+    const lineAmounts = (cost, amount) => {
+        const amt = parseFloat(amount || 0);
+        const lfx = parseFloat(cost.exchange_rate_to_base || 0) > 0 ? parseFloat(cost.exchange_rate_to_base) : hdrFx;
+        const inBase = amt * lfx;
+        const lc = String(cost.currency_code || '').toUpperCase();
+        // Paid in a third currency: keep the original amount visible.
+        const note = (lc && lc !== String(cur).toUpperCase() && lc !== String(base).toUpperCase())
+            ? `<br><small class="text-muted">${escapeHtml(cost.currency_code)} ${formatNumber(amt, 2)} × ${lfx.toFixed(4)}</small>` : '';
+        return [inBase / hdrFx, inBase, note];
+    };
+    const costRows = (costs, muted) => costs.map(cost => {
+        const ledgerLabel = cost.ledger_name || cost.description || 'Cost';
+        const benefLabel  = cost.beneficiary_name ? ` → ${escapeHtml(cost.beneficiary_name)}` : '';
+        const [h, b, note] = lineAmounts(cost, cost.amount);
+        if (!muted) baseTotal += b;
+        let html = row({ html: `${muted ? '' : '+ '}${escapeHtml(ledgerLabel)}${benefLabel}`, cls: 'ps-4' }, h, b, muted ? 'text-muted' : '', note);
+        if (parseFloat(cost.vat_amount || 0) > 0) {
+            const [vh, vb] = lineAmounts(cost, cost.vat_amount);
+            html += `<tr class="text-muted small"><td class="ps-5">↳ VAT (${parseFloat(cost.vat_percent || 0).toFixed(2)}%)</td>` +
+                    `<td class="text-end">${fc(vh)}</td><td class="text-end">${fb(vb)}</td></tr>`;
+        }
+        return html;
+    }).join('');
+
+    let html = `<tr class="table-light"><th class="small text-muted fw-normal">${escapeHtml(cur)} → ${escapeHtml(base)} @ ${hdrFx.toLocaleString('en-US', { maximumFractionDigits: 4 })}</th>` +
+               `<th class="text-end">${escapeHtml(cur)}</th><th class="text-end">${escapeHtml(base)}</th></tr>`;
+    const fob = parseFloat(imp.total_fob_amount || 0);
+    baseTotal += fob * hdrFx;
+    html += `<tr><td>Total FOB Price</td><td class="text-end fw-bold">${fc(fob)}</td><td class="text-end fw-bold">${fb(fob * hdrFx)}</td></tr>`;
+    if (imp.costs_a && imp.costs_a.length > 0) {
+        html += section('Supplier-borne costs:');
+        imp.costs_a.forEach(cost => {
+            const amt = parseFloat(cost.amount || 0);
+            baseTotal += amt * hdrFx;
+            html += row({ html: `+ ${escapeHtml(cost.ledger_name || cost.description || 'Supplier-borne cost')}`, cls: 'ps-4' }, amt, amt * hdrFx);
+        });
+    }
+    if (imp.costs && imp.costs.length > 0) {
+        html += section('Third-party costs (separate beneficiaries):');
+        html += costRows(imp.costs, false);
+    }
+    const landed = parseFloat(imp.total_landed_amount || 0);
+    html += `<tr class="table-success fw-bold"><td>Total Landed Value</td><td class="text-end">${fc(landed)}</td><td class="text-end">${fb(baseTotal)}</td></tr>`;
+    if (imp.costs_c && imp.costs_c.length > 0) {
+        html += section('Other costs (not added to costing):');
+        html += costRows(imp.costs_c, true);
+    }
+    return html;
 }
 
 // ==================== GL EFFECTS (view modal) ====================

@@ -57,12 +57,14 @@ if (!empty($locationIds)) {
 
     $stmt = $conn->prepare("
         SELECT
+            pi.id,
             pi.import_number,
             pi.po_number,
             pi.import_date,
             pi.total_fob_amount,
             pi.total_landed_amount,
             pi.costing_factor,
+            pi.exchange_rate_to_base,
             la.name as supplier_name,
             l.name as location_name,
             cur.code as currency_code,
@@ -96,9 +98,32 @@ $out = fopen('php://output', 'w');
 // UTF-8 BOM so Excel detects encoding correctly
 fwrite($out, "\xEF\xBB\xBF");
 
+// Landed total is also given in BASE currency, at the import's own rate
+// (the rate its stock batches were valued at).
+// Summed from the item lines with the same per-unit formula as the items
+// export and the stock batches, so all three agree; the stored header total x
+// rate can be a few shillings off (it is rounded in the header currency).
+$dc = getDefaultCurrency();
+$baseCode = $dc ? (string)$dc['code'] : 'Base';
+$linesStmt = $conn->prepare("SELECT quantity, fob_rate_per_unit, landed_rate_per_unit
+                             FROM purchase_import_details WHERE import_id = ?");
+$landedBaseTotal = function ($r) use ($linesStmt) {
+    $fx = (float)$r['exchange_rate_to_base'];
+    $factor = (float)$r['costing_factor'];
+    $linesStmt->execute([$r['id']]);
+    $sum = 0.0;
+    foreach ($linesStmt->fetchAll(PDO::FETCH_ASSOC) as $d) {
+        $rate = abs($fx - 1.0) < 1e-9 ? (float)$d['landed_rate_per_unit']
+                                      : round((float)$d['fob_rate_per_unit'] * $factor * $fx, 2);
+        $sum += (float)$d['quantity'] * $rate;
+    }
+    return $sum;
+};
+
 fputcsv($out, [
     'Sr. No.', 'Import #', 'PO #', 'Date', 'Supplier', 'Location',
-    'Items', 'Currency', 'FOB Total', 'Landed Total', 'Factor'
+    'Items', 'Currency', 'FOB Total', 'Landed Total',
+    'Exchange Rate', 'Landed Total (' . $baseCode . ')', 'Factor'
 ]);
 
 $srNo = 0;
@@ -119,6 +144,8 @@ foreach ($rows as $r) {
         $currency,
         number_format((float)$r['total_fob_amount'], 2, '.', ''),
         number_format((float)$r['total_landed_amount'], 2, '.', ''),
+        number_format((float)$r['exchange_rate_to_base'], 4, '.', ''),
+        number_format($landedBaseTotal($r), 2, '.', ''),
         number_format((float)$r['costing_factor'], 4, '.', ''),
     ]);
 }

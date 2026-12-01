@@ -61,7 +61,7 @@ if (!empty($locationIds)) {
     $stmt = $conn->prepare("
         SELECT
             pi.id, pi.import_number, pi.po_number, pi.import_date,
-            pi.exchange_rate_to_base,
+            pi.exchange_rate_to_base, pi.costing_factor,
             la.name as supplier_name,
             l.name as location_name,
             cur.code as currency_code,
@@ -120,10 +120,17 @@ header('Cache-Control: no-store, no-cache, must-revalidate');
 $out = fopen('php://output', 'w');
 fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM for Excel
 
+// Landed cost is also given in BASE currency, at the import's own rate. The
+// rate formula matches api/purchase-imports-sync.php ($landedRateBase), so it
+// equals the rate the stock batch was valued at.
+$dc = getDefaultCurrency();
+$baseCode = $dc ? (string)$dc['code'] : 'Base';
+
 fputcsv($out, [
     'Sr. No.', 'Import #', 'PO #', 'Date', 'Supplier', 'Location', 'Header Currency',
     'Row Type', 'Item / Cost', 'Beneficiary', 'Category', 'Unit',
     'Qty', 'FOB Rate', 'FOB Amount', 'Landed Rate', 'Landed Amount',
+    'Header FX to Base', 'Landed Rate (' . $baseCode . ')', 'Landed Amount (' . $baseCode . ')',
     'Selling Price', 'Profit/Unit',
     'Line Currency', 'FX to Base', 'Line Amount', 'VAT %', 'VAT Amount'
 ]);
@@ -140,6 +147,7 @@ foreach ($imports as $imp) {
     $dateOut  = $imp['import_date'] ? date('d-m-Y', strtotime($imp['import_date'])) : '';
     $hdrCur   = $imp['currency_code'] ?: ($imp['currency_symbol'] ?: '');
     $hdrFx    = (float)$imp['exchange_rate_to_base'];
+    $factor   = (float)$imp['costing_factor'];
     // Shared leading columns for every row of this import.
     $lead = [
         $imp['import_number'],
@@ -156,6 +164,10 @@ foreach ($imports as $imp) {
         $qty        = (float)$d['quantity'];
         $fobRate    = (float)$d['fob_rate_per_unit'];
         $landedRate = (float)$d['landed_rate_per_unit'];
+        // A base-currency import (rate 1) copies the landed rate as is: the
+        // stored factor carries fewer decimals than the save used, and
+        // recomputing could show the two columns a cent apart.
+        $landedRateBase = abs($hdrFx - 1.0) < 1e-9 ? $landedRate : round($fobRate * $factor * $hdrFx, 2);
         $hasSelling = $d['selling_price'] !== null && $d['selling_price'] !== '';
         $selling    = $hasSelling ? (float)$d['selling_price'] : null;
         $profit     = $hasSelling ? ($selling - $landedRate) : null;
@@ -172,6 +184,9 @@ foreach ($imports as $imp) {
             $num($qty * $fobRate),
             $num($landedRate),
             $num($qty * $landedRate),
+            $num($hdrFx, 4),
+            $num($landedRateBase),
+            $num($qty * $landedRateBase),
             $hasSelling ? $num($selling) : '',
             $profit !== null ? $num($profit) : '',
             '', '', '', '', '',       // Line Currency / FX / Amount / VAT% / VAT Amount
@@ -200,6 +215,7 @@ foreach ($imports as $imp) {
             $c['beneficiary_name'] ?: '',
             '', '',                   // Category / Unit
             '', '', '', '', '',       // Qty / FOB Rate / FOB Amount / Landed Rate / Landed Amount
+            '', '', '',               // Header FX / Landed Rate (base) / Landed Amount (base)
             '', '',                   // Selling Price / Profit
             $lineCur,
             $lineFx > 0 ? $num($lineFx, 4) : '',
