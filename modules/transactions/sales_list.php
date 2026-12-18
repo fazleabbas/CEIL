@@ -35,6 +35,8 @@ require_once '../../includes/header.php';
     </div>
 </div>
 
+<?php $listFilterPage = 'sales_list'; include '../../includes/list_filter_memory.php'; ?>
+
 <!-- Search and Filter -->
 <div class="card mb-3">
     <div class="card-body">
@@ -238,6 +240,11 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Initialize sync manager and offline DB
     await syncManager.init();
     
+    // Remembered filters (this list has no default dates)
+    listFilter.bind('dateFrom', 'from');
+    listFilter.bind('dateTo', 'to');
+    listFilter.bind('searchInput', 'search');
+
     // Load data
     await loadAllData();
     
@@ -436,6 +443,7 @@ function clearFilters() {
     document.getElementById('searchInput').value = '';
     document.getElementById('dateFrom').value = '';
     document.getElementById('dateTo').value = '';
+    listFilter.clear();
     filterSales();
 }
 

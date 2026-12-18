@@ -49,6 +49,7 @@ require_once '../../includes/header.php';
 </div>
 
 <!-- Search and Filter -->
+<?php $listFilterPage = 'journal_vouchers'; include '../../includes/list_filter_memory.php'; ?>
 <div class="card mb-3">
     <div class="card-body">
         <div class="row g-2">
@@ -321,19 +322,14 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const stored = {
-        from: sessionStorage.getItem('jvFilterDateFrom'),
-        to:   sessionStorage.getItem('jvFilterDateTo'),
-    };
-    document.getElementById('dateFrom').value = stored.from || today;
-    document.getElementById('dateTo').value   = stored.to   || today;
+    listFilter.bind('dateFrom', 'from', today);
+    listFilter.bind('dateTo', 'to', today);
+    listFilter.bind('searchInput', 'search');
 
     document.getElementById('dateFrom').addEventListener('change', function() {
-        sessionStorage.setItem('jvFilterDateFrom', this.value);
         loadVouchers();
     });
     document.getElementById('dateTo').addEventListener('change', function() {
-        sessionStorage.setItem('jvFilterDateTo', this.value);
         loadVouchers();
     });
 
@@ -380,8 +376,7 @@ function clearFilters() {
     document.getElementById('searchInput').value = '';
     document.getElementById('dateFrom').value = '';
     document.getElementById('dateTo').value = '';
-    sessionStorage.removeItem('jvFilterDateFrom');
-    sessionStorage.removeItem('jvFilterDateTo');
+    listFilter.clear();
     loadVouchers();
 }
 

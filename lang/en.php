@@ -2000,4 +2000,7 @@ return [
     'pm_t_boq_details' => 'BOQ lines',
     'pm_t_product_pricing' => 'Selling prices',
     'pm_t_snapshots' => 'Approved BOM / BOQ figures',
+
+    // Remembered list filters
+    'filters_applied_note' => 'Filters applied. They stay until you clear them or log out.',
 ];

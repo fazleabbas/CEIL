@@ -33,6 +33,8 @@ require_once '../../includes/header.php';
     </div>
 </div>
 
+<?php $listFilterPage = 'purchase_imports'; include '../../includes/list_filter_memory.php'; ?>
+
 <!-- Search and Filter -->
 <div class="card mb-3">
     <div class="card-body">
@@ -304,31 +306,28 @@ document.addEventListener('DOMContentLoaded', async function() {
     // date filter to that import's date so the server returns it and the
     // auto-open view modal can find it. A back-dated import would otherwise fall
     // outside the default (today-only) window. This takes priority over the
-    // remembered session range.
+    // remembered filters, and leaves them as they were (useTemporary).
     const initParams = new URLSearchParams(window.location.search);
     const focusDate = initParams.get('date');
     if (focusDate && /^\d{4}-\d{2}-\d{2}$/.test(focusDate)) {
-        document.getElementById('dateFrom').value = focusDate;
-        document.getElementById('dateTo').value = focusDate;
-        sessionStorage.setItem('importsFilterDateFrom', focusDate);
-        sessionStorage.setItem('importsFilterDateTo', focusDate);
-    } else {
-        const storedDateFrom = sessionStorage.getItem('importsFilterDateFrom');
-        const storedDateTo = sessionStorage.getItem('importsFilterDateTo');
-        document.getElementById('dateFrom').value = storedDateFrom || today;
-        document.getElementById('dateTo').value = storedDateTo || today;
+        listFilter.useTemporary();
+        listFilter.set('from', focusDate, today);
+        listFilter.set('to', focusDate, today);
+        ['dateFrom', 'dateTo', 'searchInput'].forEach(id => ['input', 'change'].forEach(ev =>
+            document.getElementById(id).addEventListener(ev, () => listFilter.keep())));
     }
+    listFilter.bind('dateFrom', 'from', today);
+    listFilter.bind('dateTo', 'to', today);
+    listFilter.bind('searchInput', 'search');
 
     await loadAllData();
 
     // Date range is filtered server-side now, so changing a bound must refetch.
     document.getElementById('dateFrom').addEventListener('change', async function() {
-        sessionStorage.setItem('importsFilterDateFrom', this.value);
         await loadImports();
         filterImports();
     });
     document.getElementById('dateTo').addEventListener('change', async function() {
-        sessionStorage.setItem('importsFilterDateTo', this.value);
         await loadImports();
         filterImports();
     });
@@ -470,8 +469,8 @@ async function clearFilters() {
     document.getElementById('searchInput').value = '';
     document.getElementById('dateFrom').value = '';
     document.getElementById('dateTo').value = '';
-    sessionStorage.removeItem('importsFilterDateFrom');
-    sessionStorage.removeItem('importsFilterDateTo');
+    listFilter.keep();
+    listFilter.clear();
     // Dates are now server-side filters; clearing them must refetch the full set.
     await loadImports();
     filterImports();

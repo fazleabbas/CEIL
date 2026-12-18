@@ -2000,4 +2000,7 @@ return [
     'pm_t_boq_details' => 'Mistari ya BOQ',
     'pm_t_product_pricing' => 'Bei za kuuza',
     'pm_t_snapshots' => 'Takwimu zilizoidhinishwa za BOM / BOQ',
+
+    // Remembered list filters
+    'filters_applied_note' => 'Vichujio vimewekwa. Vitabaki hadi uvifute au utoke kwenye mfumo.',
 ];

@@ -37,6 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 require_once '../../includes/header.php';
 
+$filtersActive = rememberListFilters('purchase_order_list', ['supplier', 'location', 'status', 'date_from', 'date_to'], ['date_from']);
+
 // Filters
 $supplierFilter = $_GET['supplier'] ?? '';
 $locationFilter = $_GET['location'] ?? '';
@@ -127,7 +129,9 @@ $poPurchasedMap = $poCanEditRight ? poPurchasedIds($conn, array_column($orders, 
             </div>
             <div class="card-body">
                 <!-- Filters -->
+                <?php renderListFilterNote($filtersActive); ?>
                 <form method="GET" class="row g-3 mb-4">
+                    <input type="hidden" name="filter_submit" value="1">
                     <div class="col-md-2">
                         <label class="form-label"><?php _e('supplier'); ?></label>
                         <select name="supplier" class="form-select form-select-sm">
@@ -168,7 +172,7 @@ $poPurchasedMap = $poCanEditRight ? poPurchasedIds($conn, array_column($orders, 
                     </div>
                     <div class="col-md-2 d-flex align-items-end gap-2">
                         <button type="submit" class="btn btn-sm btn-primary"><?php _e('filter'); ?></button>
-                        <a href="purchase_order_list.php" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
+                        <a href="purchase_order_list.php?reset=1" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
                     </div>
                 </form>
 

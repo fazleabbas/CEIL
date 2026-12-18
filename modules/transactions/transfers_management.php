@@ -18,6 +18,10 @@ if (!hasPermission('stock_transfer', 'view')) {
     redirect('');
 }
 
+// Blank dates are kept here: this list treats them as "no limit"
+$filtersActive = rememberListFilters('transfers_management',
+    ['date_from', 'date_to', 'status', 'location_id', 'search'], ['date_from', 'date_to']);
+
 // Get user's accessible locations
 $userLocations = getUserLocations();
 $locationIds = array_column($userLocations, 'id');
@@ -147,7 +151,9 @@ render_page:
 <!-- Filters -->
 <div class="card mb-3">
     <div class="card-body">
+        <?php renderListFilterNote($filtersActive); ?>
         <form method="GET" class="row g-2">
+            <input type="hidden" name="filter_submit" value="1">
             <div class="col-md-2">
                 <label class="form-label small"><?php _e('from_date'); ?></label>
                 <input type="date" name="date_from" class="form-control"
@@ -187,7 +193,7 @@ render_page:
                     <button type="submit" class="btn btn-primary flex-grow-1">
                         <i class="bi bi-search"></i>
                     </button>
-                    <a href="transfers_management.php" class="btn btn-secondary">
+                    <a href="transfers_management.php?reset=1" class="btn btn-secondary">
                         <i class="bi bi-x-circle"></i>
                     </a>
                 </div>

@@ -305,6 +305,8 @@ window.__poPrefill     = <?php echo $poPrefill ? json_encode($poPrefill) : 'null
     </div>
 </div>
 
+<?php $listFilterPage = 'purchases'; include '../../includes/list_filter_memory.php'; ?>
+
 <!-- Search and Filter -->
 <div class="card mb-3">
     <div class="card-body">
@@ -762,21 +764,16 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Set date filter (use stored dates or default to today).
     // When drilling in from the dashboard payables modal, show all-time so totals match.
     if (supplierFilterId) {
-        document.getElementById('dateFrom').value = '';
-        document.getElementById('dateTo').value = '';
+        listFilter.useTemporary();   // the saved filters stay as they were
+        listFilter.bind('dateFrom', 'from');
+        listFilter.bind('dateTo', 'to');
         document.getElementById('supplierFilterBanner').style.display = 'flex';
     } else {
-        const today = new Date().toISOString().split('T')[0];
-        const storedDateFrom = sessionStorage.getItem('purchasesFilterDateFrom');
-        const storedDateTo = sessionStorage.getItem('purchasesFilterDateTo');
-        // With a remembered product filter, a stored BLANK date means "all
-        // time" (set by the product filter) and must not fall back to today.
-        const keepBlank = getStoredProductFilter().length > 0;
-        document.getElementById('dateFrom').value =
-            (keepBlank && storedDateFrom !== null) ? storedDateFrom : (storedDateFrom || today);
-        document.getElementById('dateTo').value =
-            (keepBlank && storedDateTo !== null) ? storedDateTo : (storedDateTo || today);
+        // A remembered BLANK date means "all time" and does not fall back to today.
+        listFilter.bind('dateFrom', 'from', filterToday());
+        listFilter.bind('dateTo', 'to', filterToday());
     }
+    listFilter.bind('searchInput', 'search');
     
     // Product filter (must be wired before loadAllData, which calls filterPurchases)
     initProductFilter();
@@ -822,14 +819,12 @@ document.addEventListener('DOMContentLoaded', async function() {
         applyPoPrefill(window.__poPrefill);
     }
     
-    // Date filters - save to sessionStorage and re-fetch from server on change
+    // Date filters - re-fetch from server on change
     document.getElementById('dateFrom').addEventListener('change', async function() {
-        sessionStorage.setItem('purchasesFilterDateFrom', this.value);
         await loadPurchases();
         filterPurchases();
     });
     document.getElementById('dateTo').addEventListener('change', async function() {
-        sessionStorage.setItem('purchasesFilterDateTo', this.value);
         await loadPurchases();
         filterPurchases();
     });
@@ -1308,36 +1303,35 @@ function displayPurchases() {
 }
 
 // ---- Product filter ---------------------------------------------------------
-// Remembered in sessionStorage like the dates. The selection is always the
+// Remembered by listFilter like the dates. The selection is always the
 // stored ids that are still offered, so no hidden filter can linger.
-const PRODUCT_FILTER_KEY = 'purchasesFilterProducts';
+const PRODUCT_FILTER_KEY = 'products';
 // Picking the first product switches the list to all time; the dates in use
 // before that are kept here and restored when the last product is removed.
-const DATES_BEFORE_PRODUCTS_KEY = 'purchasesFilterDatesBeforeProducts';
+const DATES_BEFORE_PRODUCTS_KEY = 'dates_before_products';
 let productFilterSignature = null;
+
+// Default for both date boxes.
+function filterToday() {
+    return new Date().toISOString().split('T')[0];
+}
 
 // Set both date boxes and remember them, exactly as typing into them does.
 function setListDates(from, to) {
     document.getElementById('dateFrom').value = from;
     document.getElementById('dateTo').value = to;
-    try {
-        sessionStorage.setItem('purchasesFilterDateFrom', from);
-        sessionStorage.setItem('purchasesFilterDateTo', to);
-    } catch (e) {}
+    listFilter.set('from', from, filterToday());
+    listFilter.set('to', to, filterToday());
 }
 
 function getStoredProductFilter() {
-    try {
-        const v = JSON.parse(sessionStorage.getItem(PRODUCT_FILTER_KEY) || '[]');
-        return Array.isArray(v) ? v.map(String) : [];
-    } catch (e) { return []; }
+    const v = listFilter.get(PRODUCT_FILTER_KEY, []);
+    return Array.isArray(v) ? v.map(String) : [];
 }
 
 function setStoredProductFilter(ids) {
-    try {
-        if (ids.length) sessionStorage.setItem(PRODUCT_FILTER_KEY, JSON.stringify(ids));
-        else sessionStorage.removeItem(PRODUCT_FILTER_KEY);
-    } catch (e) { /* storage unavailable: filter still works for this page view */ }
+    if (ids.length) listFilter.set(PRODUCT_FILTER_KEY, ids);
+    else listFilter.remove(PRODUCT_FILTER_KEY);
 }
 
 function getSelectedProductIds() {
@@ -1358,17 +1352,13 @@ function initProductFilter() {
         if (!hadProducts && ids.length > 0) {
             // First product picked: remember the dates, then show ALL TIME.
             // The user can still type dates afterwards to narrow it down.
-            try {
-                sessionStorage.setItem(DATES_BEFORE_PRODUCTS_KEY,
-                    JSON.stringify({ from: fromEl.value, to: toEl.value }));
-            } catch (e) {}
+            listFilter.set(DATES_BEFORE_PRODUCTS_KEY, { from: fromEl.value, to: toEl.value });
             setListDates('', '');
             await loadPurchases();
         } else if (hadProducts && ids.length === 0) {
             // Last product removed: put back the dates from before.
-            let saved = null;
-            try { saved = JSON.parse(sessionStorage.getItem(DATES_BEFORE_PRODUCTS_KEY) || 'null'); } catch (e) {}
-            try { sessionStorage.removeItem(DATES_BEFORE_PRODUCTS_KEY); } catch (e) {}
+            const saved = listFilter.get(DATES_BEFORE_PRODUCTS_KEY, null);
+            listFilter.remove(DATES_BEFORE_PRODUCTS_KEY);
             if (saved) {
                 setListDates(saved.from || '', saved.to || '');
                 await loadPurchases();
@@ -1517,10 +1507,7 @@ async function clearFilters() {
     document.getElementById('searchInput').value = '';
     document.getElementById('dateFrom').value = '';
     document.getElementById('dateTo').value = '';
-    sessionStorage.removeItem('purchasesFilterDateFrom');
-    sessionStorage.removeItem('purchasesFilterDateTo');
-    setStoredProductFilter([]);
-    try { sessionStorage.removeItem(DATES_BEFORE_PRODUCTS_KEY); } catch (e) {}
+    listFilter.clear();
     const pf = document.getElementById('productFilter');
     if (pf) Array.from(pf.options).forEach(o => { o.selected = false; });
     productFilterSignature = null;

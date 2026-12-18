@@ -32,6 +32,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
 
 require_once '../../includes/header.php';
 
+$filtersActive = rememberListFilters('budget_list', ['status', 'purchase_state', 'date_from', 'date_to'], ['date_from']);
+
 $statusFilter = $_GET['status'] ?? '';
 $dateFrom = $_GET['date_from'] ?? date('Y-m-01');
 $dateTo = $_GET['date_to'] ?? date('Y-m-d');
@@ -113,7 +115,9 @@ $statusBadge = function ($s) {
                 <h5 class="mb-0"><i class="bi bi-cash-coin"></i> <?php _e('budget_list'); ?></h5>
             </div>
             <div class="card-body">
+                <?php renderListFilterNote($filtersActive); ?>
                 <form method="GET" class="row g-3 mb-4">
+                    <input type="hidden" name="filter_submit" value="1">
                     <div class="col-md-3">
                         <label class="form-label"><?php _e('status'); ?></label>
                         <select name="status" class="form-select form-select-sm">
@@ -141,7 +145,7 @@ $statusBadge = function ($s) {
                     </div>
                     <div class="col-md-3 d-flex align-items-end gap-2">
                         <button type="submit" class="btn btn-sm btn-primary"><?php _e('filter'); ?></button>
-                        <a href="budget_list.php" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
+                        <a href="budget_list.php?reset=1" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
                     </div>
                 </form>
 

@@ -153,6 +153,7 @@ function enforceSessionTimeout() {
         $userId = $_SESSION['user_id'];
 
         unset($_SESSION['user_id'], $_SESSION['user_data'], $_SESSION['last_activity']);
+        unset($_SESSION['list_filters'], $_SESSION['list_filter_token']);   // remembered list filters end with the login
         $_SESSION['session_expired'] = 1;   // read + cleared by modules/auth/login.php
 
         try {
@@ -183,6 +184,84 @@ function isLoggedIn() {
  */
 function getUserId() {
     return $_SESSION['user_id'] ?? null;
+}
+
+/**
+ * Remember a list page's filters until Reset or logout. Call it BEFORE the page
+ * reads its filters: it rewrites $_GET, so the page's own code is unchanged.
+ *
+ *   ?reset=1            forget them
+ *   ?filter_submit=1    the filter form was used: save what it sent
+ *   other filter params a link such as the dashboard's "Pending approval":
+ *                       used for this visit only, saved filters untouched
+ *   none of these       opened from the menu or Back: use the saved filters
+ *
+ * A date equal to its default is not saved, so an untouched "To" date keeps
+ * following today instead of hiding tomorrow's documents.
+ *
+ * @param string $page    Session key for this list
+ * @param array  $keys    Every filter parameter of the page
+ * @param array  $blankOk Dates where blank means "no limit"; any other blank
+ *                        date falls back to its default
+ * @return bool  True when any filter is in effect
+ */
+function rememberListFilters($page, array $keys, array $blankOk = []) {
+    $dateDefaults = ['date_from' => date('Y-m-01'), 'date_to' => date('Y-m-d')];
+    $userId = (int)getUserId();
+
+    if (isset($_GET['reset'])) {
+        unset($_SESSION['list_filters'][$userId][$page]);
+        $_GET = [];
+        return false;
+    }
+
+    $sent = array_intersect_key($_GET, array_flip($keys));
+    $submitted = isset($_GET['filter_submit']);
+    if (!$submitted && !$sent) {
+        $sent = $_SESSION['list_filters'][$userId][$page] ?? [];
+    }
+
+    $filters = [];
+    foreach ($sent as $key => $value) {
+        if ($key === 'products') {
+            $value = is_array($value) ? array_values(array_filter(array_map('intval', $value))) : [];
+            if ($value) $filters[$key] = $value;
+        } elseif (!is_string($value)) {
+            continue;
+        } elseif (isset($dateDefaults[$key])) {
+            $valid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)
+                  || ($value === '' && in_array($key, $blankOk, true));
+            if ($valid && $value !== $dateDefaults[$key]) $filters[$key] = $value;
+        } elseif ($value !== '') {
+            $filters[$key] = $value;
+        }
+    }
+
+    if ($submitted) {
+        $_SESSION['list_filters'][$userId][$page] = $filters;
+    }
+    $_GET = $filters + array_diff_key($_GET, array_flip($keys));
+    return !empty($filters);
+}
+
+/**
+ * "Filters applied" line shown above a list while a filter is in effect.
+ */
+function renderListFilterNote($active) {
+    if (!$active) return;
+    echo '<div class="alert alert-info py-1 px-2 mb-2 small d-print-none">'
+       . '<i class="bi bi-funnel-fill"></i> ' . htmlspecialchars(__('filters_applied_note')) . '</div>';
+}
+
+/**
+ * Random id of this login, for the filters the browser-filtered lists keep in
+ * localStorage (includes/list_filter_memory.php).
+ */
+function listFilterToken() {
+    if (empty($_SESSION['list_filter_token'])) {
+        $_SESSION['list_filter_token'] = bin2hex(random_bytes(8));
+    }
+    return (int)getUserId() . '-' . $_SESSION['list_filter_token'];
 }
 
 /**

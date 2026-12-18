@@ -31,6 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 require_once '../../includes/header.php';
 
+$filtersActive = rememberListFilters('requisition_voucher_list', ['location', 'cost_centre', 'status', 'date_from', 'date_to', 'products'], ['date_from']);
+
 // Filters
 $locationFilter = $_GET['location'] ?? '';
 $costCentreFilter = $_GET['cost_centre'] ?? '';
@@ -151,7 +153,9 @@ $rvEditBlockers = requisitionProcurementBlockers($rvApprovedIds, $conn);
             </div>
             <div class="card-body">
                 <!-- Filters -->
+                <?php renderListFilterNote($filtersActive); ?>
                 <form method="GET" class="row g-3 mb-4" id="rvFilterForm">
+                    <input type="hidden" name="filter_submit" value="1">
                     <div class="col-md-2">
                         <label class="form-label"><?php _e('destination_location'); ?></label>
                         <select name="location" class="form-select form-select-sm">
@@ -202,7 +206,7 @@ $rvEditBlockers = requisitionProcurementBlockers($rvApprovedIds, $conn);
 
                     <div class="col-md-4 d-flex align-items-end gap-2">
                         <button type="submit" class="btn btn-sm btn-primary"><?php _e('filter'); ?></button>
-                        <a href="requisition_voucher_list.php" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
+                        <a href="requisition_voucher_list.php?reset=1" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
                     </div>
                 </form>
 

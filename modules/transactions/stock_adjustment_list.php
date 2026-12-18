@@ -9,6 +9,8 @@ if (!hasPermission('stock_adjustment', 'view')) {
 
 require_once '../../includes/header.php';
 
+$filtersActive = rememberListFilters('stock_adjustment_list', ['location', 'date_from', 'date_to'], ['date_from']);
+
 // Filters
 $locationFilter = $_GET['location'] ?? '';
 $dateFrom = $_GET['date_from'] ?? date('Y-m-01');
@@ -70,7 +72,9 @@ $adjustments = $stmt->fetchAll();
             </div>
             <div class="card-body">
                 <!-- Filters -->
+                <?php renderListFilterNote($filtersActive); ?>
                 <form method="GET" class="row g-3 mb-4">
+                    <input type="hidden" name="filter_submit" value="1">
                     <div class="col-md-3">
                         <label class="form-label"><?php _e('location'); ?></label>
                         <select name="location" class="form-select">
@@ -90,7 +94,7 @@ $adjustments = $stmt->fetchAll();
                         <button type="submit" class="btn btn-primary me-2">
                             <i class="bi bi-search"></i> <?php _e('filter'); ?>
                         </button>
-                        <a href="stock_adjustment_list.php" class="btn btn-secondary">
+                        <a href="stock_adjustment_list.php?reset=1" class="btn btn-secondary">
                             <i class="bi bi-x-circle"></i> <?php _e('reset'); ?>
                         </a>
                     </div>

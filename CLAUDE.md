@@ -1,3 +1,39 @@
+# FEATURE: Transaction lists remember their filters [x]
+**Status: COMPLETED** - no schema change, no migration. Read-only tests on a
+scratch copy against the 7.4 MySQL on port 3307.
+
+**Files (NEW, 1):** `includes/list_filter_memory.php`
+**Files (MODIFIED, 16):** `includes/functions.php`, the 13 lists below,
+`lang/en.php`, `lang/sw.php` (`filters_applied_note`)
+
+## Decisions (user-confirmed)
+- Until Reset/Clear or logout (idle logout included). Transaction lists only:
+  payments, receipts, reports and masters are unchanged.
+- An untouched date (equal to its default) is not saved, so it follows today.
+- A link carrying its own filter (dashboard "Pending approval", purchases
+  `?supplier_id=`, imports `?view=&date=`) applies for that visit only.
+- "Filters applied" line above the list while any filter is in effect.
+
+## Two mechanisms
+1. **Filter-button lists** (RV, BOQ, BOM, budget, PO, consumption, adjustment,
+   transfers): `rememberListFilters()` BEFORE the page reads `$_GET`. Stored in
+   `$_SESSION['list_filters'][user][page]`; replaces `bom_list_filters`. Only a
+   form carrying hidden `filter_submit=1` saves. **A new filter must be added to
+   that call's key list.** Reset = `?reset=1`.
+2. **Browser-filtered lists** (purchases, imports, journal vouchers, sales
+   management, sales list): `listFilter` in localStorage under a random
+   per-login token, because purchases and sales also open offline. `bind()` must
+   run before the data loads, or a change made while loading is lost.
+
+## Worth knowing
+- Blank From still means "no limit" (both dates on transfers); BOM falls back
+  to the default, as before.
+- Testing: rows compare equal only if `main.js?v=<time>` and `lang=` links are
+  ignored.
+
+---
+---
+
 # FIX: BOM approver could not change quantities + list lost its dates [x]
 **Status: COMPLETED** - no schema change, no migration. Verified on a full
 copy of `cei` (`cei_bomtest`, dropped) with a temporary Admin session file.

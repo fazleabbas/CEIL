@@ -56,6 +56,8 @@ $currentUserId = getUserId();
     </div>
 </div>
 
+<?php $listFilterPage = 'sales_management'; include '../../includes/list_filter_memory.php'; ?>
+
 <!-- Search and Filter -->
 <div class="card mb-3">
     <div class="card-body">
@@ -496,10 +498,10 @@ document.addEventListener('DOMContentLoaded', async function() {
     
     // Set date filter (use stored dates or default to today)
     const today = new Date().toISOString().split('T')[0];
-    const storedDateFrom = sessionStorage.getItem('salesFilterDateFrom');
-    const storedDateTo = sessionStorage.getItem('salesFilterDateTo');
-    document.getElementById('dateFrom').value = storedDateFrom || today;
-    document.getElementById('dateTo').value = storedDateTo || today;
+    listFilter.bind('dateFrom', 'from', today);
+    listFilter.bind('dateTo', 'to', today);
+    listFilter.bind('searchInput', 'search');
+    listFilter.bind('paymentModeFilter', 'payment_mode');
     
     // Load data
     await loadAllData();
@@ -516,13 +518,11 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Set default date
     document.getElementById('saleDate').valueAsDate = new Date();
     
-    // Date filters - save to sessionStorage on change
+    // Date filters
     document.getElementById('dateFrom').addEventListener('change', function() {
-        sessionStorage.setItem('salesFilterDateFrom', this.value);
         filterSales();
     });
     document.getElementById('dateTo').addEventListener('change', function() {
-        sessionStorage.setItem('salesFilterDateTo', this.value);
         filterSales();
     });
 
@@ -1124,8 +1124,7 @@ function clearFilters() {
     document.getElementById('dateFrom').value = '';
     document.getElementById('dateTo').value = '';
     document.getElementById('paymentModeFilter').value = '';
-    sessionStorage.removeItem('salesFilterDateFrom');
-    sessionStorage.removeItem('salesFilterDateTo');
+    listFilter.clear();
     filterSales();
 }
 

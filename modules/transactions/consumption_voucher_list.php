@@ -9,6 +9,8 @@ if (!hasPermission('consumption_vouchers', 'view')) {
 
 require_once '../../includes/header.php';
 
+$filtersActive = rememberListFilters('consumption_voucher_list', ['location', 'cost_centre', 'date_from', 'date_to', 'products'], ['date_from']);
+
 // Filters
 $locationFilter = $_GET['location'] ?? '';
 $costCentreFilter = $_GET['cost_centre'] ?? '';
@@ -126,7 +128,9 @@ $cvReturnCounts = cvReturnCounts($conn, $cvIds);
             </div>
             <div class="card-body">
                 <!-- Filters -->
+                <?php renderListFilterNote($filtersActive); ?>
                 <form method="GET" class="row g-3 mb-4" id="cvFilterForm">
+                    <input type="hidden" name="filter_submit" value="1">
                     <div class="col-md-3">
                         <label class="form-label"><?php _e('location'); ?></label>
                         <select name="location" class="form-select form-select-sm">
@@ -168,7 +172,7 @@ $cvReturnCounts = cvReturnCounts($conn, $cvIds);
 
                     <div class="col-md-4 d-flex align-items-end gap-2">
                         <button type="submit" class="btn btn-sm btn-primary"><?php _e('filter'); ?></button>
-                        <a href="consumption_voucher_list.php" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
+                        <a href="consumption_voucher_list.php?reset=1" class="btn btn-sm btn-secondary"><?php _e('reset'); ?></a>
                     </div>
                 </form>
 
